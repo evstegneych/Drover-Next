@@ -1,0 +1,11 @@
+/target/
+/dist/
+/docs/superpowers/
+/.env
+/.env.*
+*.pfx
+*.p12
+*.snk
+*.key
+*.pem
+*.log

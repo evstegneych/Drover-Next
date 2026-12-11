@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="name">
+  <title id="name">Drover Next</title>
+  <defs>
+    <linearGradient id="tile" x1="20" y1="12" x2="224" y2="247" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#254E88"/>
+      <stop offset=".54" stop-color="#13305B"/>
+      <stop offset="1" stop-color="#0D1D3D"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="25" y1="15" x2="235" y2="240" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#88C6F9"/>
+      <stop offset=".53" stop-color="#406EAC"/>
+      <stop offset="1" stop-color="#244478"/>
+    </linearGradient>
+    <linearGradient id="route" x1="56" y1="149" x2="188" y2="67" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4EE8C5"/>
+      <stop offset="1" stop-color="#BBF6FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="7" y="7" width="242" height="242" rx="57" fill="#060F24"/>
+  <rect x="10" y="10" width="236" height="236" rx="54" fill="url(#tile)" stroke="url(#rim)" stroke-width="4"/>
+  <path d="M66 138 119 105l65-40m-65 40 65 64" fill="none" stroke="#0A1E3D" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/>
+  <path d="M66 138 119 105l65-40m-65 40 65 64" fill="none" stroke="url(#route)" stroke-linecap="round" stroke-linejoin="round" stroke-width="14"/>
+  <circle cx="66" cy="138" r="21" fill="#5EF5D2"/>
+  <circle cx="184" cy="65" r="20" fill="#CDFBFF"/>
+  <circle cx="184" cy="169" r="20" fill="#A2D8FF"/>
+</svg>
