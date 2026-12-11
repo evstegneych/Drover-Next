@@ -1,94 +1,77 @@
 # Drover Next
 
-**Русский** · [English](README.en.md)　 |　 Windows 11 x64 · [MIT](LICENSE)
+[Русский](README.ru.md) · **English**　 |　 Windows 11 x64 · [MIT](LICENSE)
 
-Drover Next направляет трафик **Discord Classic и Phoenix** через ваш прокси. Можно настроить чат, загрузку файлов и голосовые каналы, не меняя системный прокси Windows. После настройки окно можно закрыть.
+Route Discord Classic and Phoenix through your proxy on Windows.
 
-На создание Drover Next нас вдохновил [оригинальный DRover](https://github.com/hdrover/discord-drover) от [hdrover](https://github.com/hdrover). Это независимый проект на Rust. Он работает через сетевой фильтр Windows, не меняет файлы Discord и не загружает свой код в клиент.
+**[Download EXE for Windows x64](https://github.com/evstegneych/Drover-Next/releases/download/v0.2.1/Drover-Next-v0.2.1-windows-x64.exe)** · [All releases](https://github.com/evstegneych/Drover-Next/releases)
 
-**[Скачать EXE для Windows x64](https://github.com/evstegneych/Drover-Next/releases/download/v0.2.1/Drover-Next-v0.2.1-windows-x64.exe)** · [Все релизы](https://github.com/evstegneych/Drover-Next/releases)
+## Quick start
 
-<p align="center">
-  <img src="assets/screenshots/main-ru.png" width="520" alt="Главное окно Drover Next с настройками SOCKS5 для Discord Phoenix">
-</p>
+**If your proxy is already enabled in Windows**
 
-## Какой прокси выбрать
+1. Open the **Drover Next** file you downloaded.
+2. Click **Auto** to fill in the proxy address and port from Windows.
+3. Click **Enable** and approve the Windows prompt.
 
-Если сообщения приходят, но Discord зависает на «Подключение RTC», проверьте поддержку UDP. Для голосовых каналов нужен **SOCKS5 с UDP ASSOCIATE**. Уточните у провайдера прокси, разрешён ли этот режим.
+You're ready to open Discord. If it's already running, quit it from the icon next to the clock and reopen it. You can close the Drover window.
 
-| Возможность | SOCKS5 | HTTP CONNECT |
-|---|---|---|
-| Чат, медиафайлы и обновления | Да | Да, если разрешены туннели |
-| Голос через UDP | Да, с UDP ASSOCIATE | Нет |
-| Без авторизации | Да | Да |
-| Вход по логину и паролю | Да | HTTP Basic |
-
-Приложение поддерживает адреса IPv4 и IPv6. Доступность IPv6 зависит от прокси. Собственный прокси-сервер в комплект не входит.
-
-## Быстрый старт
-
-1. Запустите свой прокси и откройте `Drover-Next-v0.2.1-windows-x64.exe` из раздела **Releases**.
-2. Выберите протокол, укажите IP-адрес и порт или нажмите **Из Windows**. Например, для локального INCY часто подходит `127.0.0.1:10808`. Если пароль не нужен, оставьте оба поля входа пустыми.
-3. Откройте **Диагностику**. Адрес из формы можно проверить до сохранения.
-4. Нажмите **Включить** и подтвердите запрос Windows. При первом запуске Drover проверит контрольную сумму установщика [ProxiFyre](https://github.com/wiresock/proxifyre/releases/tag/v2.10.0) и установит недостающие компоненты. Понадобится интернет, иногда требуется перезагрузка.
-5. Если Discord уже работал, полностью закройте его через значок в трее и запустите снова.
-
-При обновлении с 0.1.x нажмите **Обновить**. Изменение маршрута перезапускает службы и может прервать звонок.
-
-**Язык и тема.** По умолчанию приложение следует языку интерфейса Windows. Для русской Windows используется русский, для остальных языков — английский. Нажмите шестерёнку, чтобы выбрать язык вручную. Кнопки с луной и солнцем переключают тему.
-
-## Как проверить, что трафик идёт через прокси
-
-Верхняя часть **Диагностики** показывает соединения самого Discord, счётчики службы и возможный конфликт с прокси Windows. Нижняя часть проверяет выбранный сервер, доступ к сервисам Discord, UDP и IPv6.
-
-Для проверки голоса зайдите в канал, скажите несколько слов и дождитесь ответа собеседника. Приложение распознаёт серии пакетов с признаками голосового трафика по заголовкам RTP. Звук не записывается. Успешная проверка UDP через STUN сама по себе не подтверждает, что собеседники слышат друг друга.
+> In [version 0.2.1](https://github.com/evstegneych/Drover-Next/releases/tag/v0.2.1), the **Auto** button is called **Use Windows**. The updated interface and log are currently available in source builds.
 
 <p align="center">
-  <img src="assets/screenshots/diagnostics-ru.png" width="520" alt="Диагностика в тёмной теме. Проверки Discord и UDP пройдены, IPv6 недоступен">
+  <img src="assets/screenshots/main-en.png" width="510" alt="Drover Next main window with the Auto button">
 </p>
 
-На скриншоте шесть проверок из семи пройдены. У этого прокси недоступен IPv6, при этом сервисы Discord работают по IPv4.
+## Detailed setup
 
-## Как это работает
+Bring your own proxy. Drover leaves other apps’ proxy settings unchanged.
 
-```text
-Discord → Windows Packet Filter → ProxiFyre → Drover Next → ваш прокси
-```
+- **If Auto can't find your proxy**, enter its IP address and port. For example, a local INCY proxy often uses `127.0.0.1:10808`.
+- **For voice calls**, choose SOCKS5 with UDP support. Standard HTTP CONNECT handles chat and files but cannot carry UDP voice traffic.
+- **If your proxy requires sign-in**, enter your username and password. Drover supports SOCKS5 authentication and HTTP Basic.
+- **To test the address before enabling it**, open **Diagnostics**. If the proxy is already on, click **Apply** to save changes. This may interrupt calls.
 
-[ProxiFyre](https://github.com/wiresock/proxifyre) перенаправляет новые TCP- и UDP-соединения программ из папки `%LOCALAPPDATA%\Discord`, включая вложенные модули и обновления. Служба Drover передаёт их выбранному прокси. В настройках ProxiFyre поэтому виден внутренний адрес службы.
+First-time setup needs internet access. Drover verifies the [ProxiFyre](https://github.com/wiresock/proxifyre) installer’s SHA-256 checksum and installs the services and network driver. Windows may require a restart.
 
-Если Discord уже подключился к системному прокси по тому же адресу, такие соединения отображаются отдельно и не входят в счётчики Drover. Внешний браузер и отдельные папки PTB и Canary правило не охватывает.
+## Diagnostics and logs
 
-**Ограничения.** Системный DNS остаётся без изменений. Прямые соединения возможны при остановке фильтра, для ранее открытых соединений, отдельных фрагментированных пакетов и исключений ProxiFyre. Приложение не гарантирует блокировку прямого выхода.
-
-## Производительность
-
-Главное окно не запускает сетевые тесты. После его закрытия работают две службы. В 30-секундном замере они обработали около 62 тысяч UDP-пакетов на ПК с 16 логическими процессорами.
-
-| Компонент | Частная память в конце замера | Средняя загрузка CPU всего ПК |
-|---|---:|---:|
-| Служба Drover Next | 2,77 МиБ | 0,26% |
-| ProxiFyre | 46,84 МиБ | 1,21% |
-| **Обе службы** | **49,61 МиБ** | **1,47%** |
-
-Открытая панель в отдельном минутном замере занимала в среднем **11,51 МиБ** частной памяти. Цифры получены на одной системе в версии 0.2.0. Они не включают Discord, внешний прокси и драйвер. [Подробности измерений](docs/RELEASE-AUDIT.md)
-
-## Безопасность и удаление
-
-Windows шифрует сохранённые данные входа. Обычные SOCKS5 и HTTP Basic передают пароль до прокси без шифрования. Используйте доверенный локальный прокси или защищённую сеть. [Подробнее о безопасности](SECURITY.md)
-
-Чтобы убрать правило, службу и настройки, откройте **Настройки → Удалить Drover**. Если других правил нет, можно также удалить ProxiFyre. Общий драйвер Windows Packet Filter и библиотеки Visual C++ остаются в системе. Закройте панель и удалите скачанный EXE.
+The top section shows Discord activity and potential conflicts with the Windows proxy. The lower section tests the selected server. To check voice traffic, join a channel, speak and wait for a reply. Drover identifies likely voice traffic from packet headers. It never records audio.
 
 <details>
-<summary>Настройки приложения</summary>
+<summary>Show diagnostics</summary>
 
-![Выбор языка и удаление компонентов](assets/screenshots/settings-ru.png)
+![Discord diagnostics](assets/screenshots/diagnostics-en.png)
 
 </details>
 
-## Сборка из исходников
+For support, reproduce the problem and open **Settings → Log** before closing the window. Review the entries, then copy them or save a TXT file. Drover never uploads the log automatically.
 
-Для Windows x64 нужны Rust 1.100+, Windows SDK и компилятор ресурсов. Пример для MSVC в PowerShell
+## How it works
+
+Windows Packet Filter and ProxiFyre redirect new TCP and UDP connections from the Discord folder to the Drover service. It forwards them to your proxy. Discord files remain unchanged.
+
+IPv4 and IPv6 are supported. The rule excludes system DNS, external browsers and separate PTB and Canary installations. Direct connections are possible when the filter stops or exclusions apply. Windows encrypts saved passwords, but standard SOCKS5 and HTTP Basic send them to the proxy without encryption. [Security details](SECURITY.md)
+
+## Performance
+
+In a 30-second sample on a PC with 16 logical processors, the two services averaged **1.47% CPU** and used **49.61 MiB of private memory** at the end of the sample. In a separate test, the open panel averaged **11.51 MiB**. [Version 0.2.0 measurements in Russian](docs/RELEASE-AUDIT.md)
+
+## Settings and removal
+
+The gear icon opens language selection, logs and uninstall options. You can also remove ProxiFyre if there are no other rules. The shared network driver and Visual C++ runtime stay installed.
+
+<details>
+<summary>Show settings</summary>
+
+![Drover Next settings](assets/screenshots/settings-en.png)
+
+</details>
+
+Inspired by the [original DRover](https://github.com/hdrover/discord-drover) by [hdrover](https://github.com/hdrover).
+
+## Building from source
+
+You need Rust 1.100+, the Windows SDK and a resource compiler. To build for Windows x64 with MSVC, run these commands in PowerShell.
 
 ```powershell
 $env:RUSTFLAGS = "-C target-feature=+crt-static"
@@ -96,6 +79,6 @@ cargo test --locked
 cargo build --release --locked --bin drover-next-ui
 ```
 
-[Сборка релиза](docs/RELEASE.md) · [Экспериментальный WFP-драйвер](docs/EXPERIMENTAL-WFP.md) · [Лицензии зависимостей](THIRD_PARTY_LICENSES.html)
+[Release guide in Russian](docs/RELEASE.md) · [Experimental WFP driver in Russian](docs/EXPERIMENTAL-WFP.md) · [Third-party notices](THIRD_PARTY_LICENSES.html)
 
-Код и логотип Drover Next распространяются по [лицензии MIT](LICENSE). ProxiFyre устанавливается отдельно и распространяется на условиях своей лицензии. Проект не связан с Discord Inc.
+Drover Next code and logo are available under the [MIT license](LICENSE). ProxiFyre is installed separately under its own license. This project is not affiliated with Discord Inc.

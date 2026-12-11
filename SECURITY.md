@@ -17,6 +17,10 @@ Report security issues privately through GitHub if the repository has private re
 - Counters are maintained in memory for the lifetime of the relay. The application inspects RTP header metadata to identify likely Opus packets. It does not record, play or decode audio, intercept TLS, read Discord account data or save packet contents. False negatives and false positives are possible. Counters are scoped to the rule, not an individual Discord account.
 - Opening Diagnostics or repeating a test makes requests through the configured form endpoint to Discord services, Cloudflare STUN and IPv6 TLS endpoints at Cloudflare and, if needed, Google. No Discord account or user messages are used. Third-party components including ProxiFyre have their own logging policies.
 
+## Sharing a support log
+
+The panel keeps at most 128 events in memory. Open **Settings → Log** to preview a snapshot, refresh it, copy it or save it as a TXT file. The report uses fixed event types, relative times, status flags, protocol names and test outcomes. It excludes endpoints, credentials, account names, paths, raw error messages and payloads. Nothing is uploaded automatically. Closing the panel clears the in-memory history. Files and clipboard copies you create remain under your control. This report does not include third-party ProxiFyre logs.
+
 ## Removal
 
 Removing Drover deletes its dedicated service and profile files, preserving unrelated files and other ProxiFyre rules. The optional official ProxiFyre uninstaller is restricted to the verified cached bundle when the rule is exclusive. Other versions can be uninstalled through Windows Apps. Shared Windows Packet Filter and Microsoft Visual C++ installations are kept. Delete the standalone panel executable separately once it is closed.

@@ -1,4 +1,5 @@
 use super::appearance::{self, ButtonTone, Icon, Paint};
+use super::journal::{Event, Journal, Outcome};
 use super::{discord_root, dot, label, latency, relative, window_buttons};
 use drover_next::diagnostics::CHECKS;
 use drover_next::locale::tr;
@@ -116,18 +117,34 @@ impl DiagnosticWindow {
         });
         self.tests = Some(results);
     }
-    fn update(&mut self, ctx: &Context) {
+    fn update(&mut self, ctx: &Context, log: &mut Journal) {
         if self.tests.is_none() {
+            log.push(Event::Diagnostics(self.proxy.protocol));
+            for (i, state) in self.states.iter().enumerate() {
+                if matches!(state, State::Skipped) {
+                    log.push(Event::Check(i, Outcome::Skipped));
+                }
+            }
             self.start(ctx);
         }
         if let Some(results) = &self.tests {
             while let Ok((i, state)) = results.try_recv() {
+                log.push(Event::Check(
+                    i,
+                    match &state {
+                        State::Ok(_) => Outcome::Passed,
+                        State::Error(_) => Outcome::Failed,
+                        State::Blocked => Outcome::Blocked,
+                        State::Skipped | State::Pending => Outcome::Skipped,
+                    },
+                ));
                 self.states[i] = state;
             }
         }
         if let Some(rx) = &self.reading {
             match rx.try_recv() {
                 Ok(report) => {
+                    log.observe(report.as_ref().ok());
                     self.live = Some(report);
                     self.reading = None;
                     self.due = Instant::now() + Duration::from_secs(2);
@@ -155,8 +172,8 @@ impl DiagnosticWindow {
         ctx.request_repaint_after(Duration::from_secs(2));
     }
 
-    pub fn draw(&mut self, ctx: &Context, p: Paint) {
-        self.update(ctx);
+    pub fn draw(&mut self, ctx: &Context, p: Paint, log: &mut Journal) {
+        self.update(ctx, log);
         if self.style != Some(p.dark) {
             appearance::apply_style(ctx, p);
             self.style = Some(p.dark);
@@ -880,9 +897,14 @@ mod screenshots {
                 [r, g, b]
             })
             .collect();
-        std::fs::create_dir_all("assets/screenshots").unwrap();
+        let dir = if name.starts_with("log-") || name.starts_with("removal-") {
+            "target"
+        } else {
+            "assets/screenshots"
+        };
+        std::fs::create_dir_all(dir).unwrap();
         image::save_buffer(
-            format!("assets/screenshots/{name}.png"),
+            format!("{dir}/{name}.png"),
             &bytes,
             w as u32,
             h as u32,
@@ -903,21 +925,44 @@ mod screenshots {
         for (lang, code) in [(Language::Russian, "ru"), (Language::English, "en")] {
             lang.activate();
             panel.language = lang;
-            panel.manage = false;
+            panel.page = crate::Page::Main;
             panel.theme_override = Some(true);
+            // The quick-start illustration shows a first launch. Do not
+            // interrupt an existing connection to obtain the Enable button.
+            let active = std::mem::replace(
+                &mut panel.snapshot,
+                crate::Snapshot {
+                    status: crate::ServiceStatus::Missing,
+                    ..Default::default()
+                },
+            );
+            let clients = std::mem::replace(&mut panel.clients, Ok(Vec::new()));
+            panel.updated = Instant::now();
             capture(&format!("main-{code}"), MAIN_SIZE, |ctx| {
                 panel.draw(ctx);
                 true
             });
-            panel.manage = true;
+            panel.snapshot = active;
+            panel.clients = clients;
+            panel.page = crate::Page::Settings;
             panel.theme_override = Some(false);
             capture(&format!("settings-{code}"), MAIN_SIZE, |ctx| {
                 panel.draw(ctx);
                 true
             });
+            panel.navigate(crate::Page::Log);
+            capture(&format!("log-{code}"), MAIN_SIZE, |ctx| {
+                panel.draw(ctx);
+                true
+            });
+            panel.navigate(crate::Page::Removal);
+            capture(&format!("removal-{code}"), MAIN_SIZE, |ctx| {
+                panel.draw(ctx);
+                true
+            });
             diag.style = None;
             capture(&format!("diagnostics-{code}"), SIZE, |ctx| {
-                diag.draw(ctx, appearance::DARK);
+                diag.draw(ctx, appearance::DARK, &mut panel.journal);
                 diag.live.is_some() && diag.states.iter().all(|s| !matches!(s, State::Pending))
             });
         }

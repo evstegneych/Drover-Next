@@ -262,7 +262,7 @@ impl Desktop {
         } else if let Some(view) = &mut self.diagnostic {
             let paint = self.panel.paint();
             if let Some(diagnostics) = &mut self.panel.diagnostics
-                && !view.paint(|ctx| diagnostics.draw(ctx, paint))
+                && !view.paint(|ctx| diagnostics.draw(ctx, paint, &mut self.panel.journal))
             {
                 self.close(el, id);
             }

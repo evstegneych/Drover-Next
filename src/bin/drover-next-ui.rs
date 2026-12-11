@@ -23,11 +23,17 @@ mod appearance;
 mod desktop;
 #[path = "drover-next-ui/diagnostic_window.rs"]
 mod diagnostic_window;
+#[path = "drover-next-ui/journal.rs"]
+mod journal;
 #[path = "drover-next-ui/raster.rs"]
 mod raster;
+#[path = "drover-next-ui/settings.rs"]
+mod settings;
 use admin::{Action, show_error};
 use appearance::{ButtonTone, DARK, Icon, LIGHT, Paint};
 use diagnostic_window::DiagnosticWindow;
+use journal::{Event, Journal, Operation};
+use settings::Page;
 
 const MAIN_WINDOW_TITLE: &str = "Drover Next";
 const SIZE: [f32; 2] = [598., 610.];
@@ -106,7 +112,10 @@ struct Panel {
     theme_override: Option<bool>,
     painted_light: Option<bool>,
     language: Language,
-    manage: bool,
+    page: Page,
+    journal: Journal,
+    report: String,
+    notice: Option<(&'static str, bool)>,
     confirm_remove: bool,
     remove_engine: bool,
     open_diagnostics: bool,
@@ -132,6 +141,7 @@ impl Panel {
             })
             .unwrap_or_else(|| Proxy::socks(engine::DEFAULT_PROXY.parse().unwrap()));
         Self {
+            journal: Journal::new(snapshot.status),
             form: proxy.into(),
             snapshot,
             clients: running_discord(),
@@ -143,7 +153,9 @@ impl Panel {
             theme_override: None,
             painted_light: None,
             language: Language::load(),
-            manage: false,
+            page: Page::Main,
+            report: String::new(),
+            notice: None,
             confirm_remove: false,
             remove_engine: false,
             open_diagnostics: false,
@@ -164,9 +176,15 @@ impl Panel {
                 {
                     self.form = proxy.clone().into();
                 }
+                if snapshot.status != self.snapshot.status {
+                    self.journal.push(Event::Service(snapshot.status));
+                }
                 self.snapshot = snapshot;
             }
             Err(e) => {
+                if self.snapshot.status != ServiceStatus::Unknown {
+                    self.journal.push(Event::Service(ServiceStatus::Unknown));
+                }
                 self.snapshot.status = ServiceStatus::Unknown;
                 self.feedback = Some((format!("{e:#}"), true));
             }
@@ -177,6 +195,12 @@ impl Panel {
         if self.job.is_some() {
             return;
         }
+        self.journal.push(Event::Started(match &action {
+            Action::Save(_, true) => Operation::Enable,
+            Action::Save(_, false) => Operation::Save,
+            Action::Disable => Operation::Disable,
+            Action::Uninstall(_) => Operation::Uninstall,
+        }));
         self.pending = action.pending();
         self.feedback = None;
         let (send, recv) = mpsc::channel();
@@ -200,6 +224,7 @@ impl Panel {
                 "Command did not finish"
             ))),
         };
+        self.journal.push(Event::Finished(result.is_ok()));
         self.job = None;
         if result.is_err() {
             self.confirm_remove = false;
@@ -211,7 +236,7 @@ impl Panel {
             self.form = Proxy::socks(engine::DEFAULT_PROXY.parse().unwrap()).into();
             self.confirm_remove = false;
             self.remove_engine = false;
-            self.manage = false;
+            self.page = Page::Main;
             self.diagnostics = None;
         }
         self.refresh();
@@ -255,7 +280,7 @@ impl Panel {
                 let rect = ui.max_rect();
                 appearance::surface(ui.painter(), rect, 0, paint.shell, Color32::TRANSPARENT);
                 self.title_bar(ui, rect, paint, !paint.dark);
-                if self.manage {
+                if self.page != Page::Main {
                     self.management(ui, rect, paint);
                 } else {
                     self.content(ui, rect, paint);
@@ -309,11 +334,15 @@ impl Panel {
             paint.icon,
             paint.separator,
         )
-        .on_hover_text(tr("Настройки и удаление", "Settings and removal"))
+        .on_hover_text(tr("Настройки", "Settings"))
         .clicked()
             && self.job.is_none()
         {
-            self.manage = !self.manage;
+            self.navigate(if self.page == Page::Main {
+                Page::Settings
+            } else {
+                Page::Main
+            });
             self.confirm_remove = false;
         }
         let x = rect.width() - 229.0;
@@ -451,8 +480,8 @@ impl Panel {
         );
         if appearance::action(
             ui,
-            relative(card, width - 173., 16., 151., 35.),
-            tr("Из Windows", "Use Windows"),
+            relative(card, width - 132., 16., 110., 35.),
+            tr("Авто", "Auto"),
             Icon::Bolt,
             ButtonTone::Auto,
             !busy,
@@ -472,17 +501,25 @@ impl Panel {
                     ))?)
                 }) {
                     Ok(proxy) => {
-                        self.form = proxy.into();
+                        self.journal.push(Event::Auto(Some(proxy.protocol)));
+                        if !self.form.proxy().is_ok_and(|p| {
+                            p.endpoint == proxy.endpoint && p.protocol == proxy.protocol
+                        }) {
+                            self.form = proxy.into();
+                        }
                         (
                             tr(
-                                "Адрес из Windows. Проверь тип прокси.",
-                                "Address from Windows. Check the proxy type.",
+                                "Адрес из Windows подставлен.",
+                                "Proxy address filled in from Windows.",
                             )
                             .into(),
                             false,
                         )
                     }
-                    Err(e) => (e.to_string(), true),
+                    Err(e) => {
+                        self.journal.push(Event::Auto(None));
+                        (e.to_string(), true)
+                    }
                 },
             );
         }
@@ -816,219 +853,6 @@ impl Panel {
             && let Ok(proxy) = proxy
         {
             self.command(ui.ctx(), Action::Save(proxy, !active));
-        }
-    }
-
-    fn management(&mut self, ui: &mut Ui, window: Rect, p: Paint) {
-        let busy = self.job.is_some();
-        let width = window.width() - 44.;
-        let area = relative(window, 22., 83., width, 462.);
-        appearance::surface(ui.painter(), area, 17, p.panel, p.edge);
-        label(
-            ui,
-            relative(area, 24., 18., width - 48., 32.),
-            tr("Управление приложением", "Settings"),
-            20.,
-            true,
-            p.text,
-        );
-        label(
-            ui,
-            relative(area, 24., 59., 151., 38.),
-            tr("Язык / Language", "Language / Язык"),
-            14.,
-            true,
-            p.text,
-        );
-        let track = relative(area, 178., 59., width - 202., 38.);
-        ui.painter().rect_filled(track, 11, p.field);
-        ui.painter().rect_stroke(
-            track,
-            11,
-            egui::Stroke::new(1_f32, p.edge),
-            egui::StrokeKind::Inside,
-        );
-        let part = (track.width() - 6.) / 3.;
-        for (i, (language, title)) in [
-            (Language::System, tr("Системный", "System")),
-            (Language::Russian, "Русский"),
-            (Language::English, "English"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let slot = relative(track, 3. + i as f32 * part, 3., part, 32.);
-            if choice(ui, slot, title, self.language == language, !busy, p)
-                && language != self.language
-            {
-                self.confirm_remove = false;
-                self.remove_engine = false;
-                if language.save().is_ok() {
-                    self.language = language;
-                    self.feedback = None;
-                } else {
-                    self.feedback = Some((
-                        tr(
-                            "Не удалось сохранить язык",
-                            "Could not save your language preference",
-                        )
-                        .into(),
-                        true,
-                    ));
-                }
-                ui.ctx().request_repaint();
-            }
-        }
-        ui.painter().hline(
-            area.left() + 24. ..=area.right() - 24.,
-            area.top() + 116.,
-            egui::Stroke::new(1_f32, p.edge),
-        );
-        label(
-            ui,
-            relative(area, 24., 130., width - 48., 25.),
-            tr("Удаление", "Uninstall"),
-            16.,
-            true,
-            p.text,
-        );
-        label(
-            ui,
-            relative(area, 24., 161., width - 48., 23.),
-            tr(
-                "Удалятся служба Drover, настройки и правило для Discord.",
-                "This removes the Drover service, settings and Discord rule.",
-            ),
-            13.7,
-            false,
-            p.muted,
-        );
-        label(
-            ui,
-            relative(area, 24., 186., width - 48., 23.),
-            tr(
-                "Сам файл приложения можно удалить после закрытия окна.",
-                "Close the window before deleting the downloaded app file.",
-            ),
-            13.7,
-            false,
-            p.muted,
-        );
-        let engine_allowed = self.snapshot.rule && !self.snapshot.shared;
-        if !engine_allowed {
-            self.remove_engine = false;
-        }
-        toggle(
-            ui,
-            relative(area, 24., 222., width - 48., 34.),
-            tr("Также удалить ProxiFyre", "Also uninstall ProxiFyre"),
-            &mut self.remove_engine,
-            engine_allowed && !busy && !self.confirm_remove,
-            p,
-        );
-        let explanation = if self.snapshot.shared {
-            tr(
-                "У ProxiFyre есть другие правила. Они останутся на месте.",
-                "Other ProxiFyre rules will stay in place.",
-            )
-        } else {
-            tr(
-                "Общий сетевой драйвер и компоненты Windows останутся.",
-                "The shared network driver and Windows components will stay installed.",
-            )
-        };
-        label(
-            ui,
-            relative(area, 24., 261., width - 48., 25.),
-            explanation,
-            13.,
-            false,
-            p.muted,
-        );
-        if appearance::action(
-            ui,
-            relative(area, 24., 299., 253., 38.),
-            tr("Приложения Windows", "Windows apps"),
-            Icon::Layers,
-            ButtonTone::Auto,
-            !busy,
-            p,
-        )
-        .on_hover_text(tr(
-            "Здесь можно отдельно удалить Windows Packet Filter, если он больше нигде не нужен.",
-            "Remove Windows Packet Filter here only if no other application needs it.",
-        ))
-        .clicked()
-        {
-            open_apps();
-        }
-        let note = if busy {
-            self.pending
-        } else if self.confirm_remove {
-            tr(
-                "Подтвердить удаление? Проксирование Discord остановится.",
-                "Uninstall now? This will stop proxying Discord.",
-            )
-        } else if let Some((msg, true)) = &self.feedback {
-            msg
-        } else {
-            tr(
-                "Для удаления потребуется подтверждение Windows.",
-                "Windows will ask for permission to uninstall.",
-            )
-        };
-        label(
-            ui,
-            relative(area, 24., 352., width - 48., 28.),
-            note,
-            13.5,
-            false,
-            if self.confirm_remove {
-                p.error
-            } else {
-                p.muted
-            },
-        )
-        .on_hover_text(note);
-        if appearance::action(
-            ui,
-            relative(area, 24., 392., 216., 42.),
-            if self.confirm_remove {
-                tr("Да, удалить", "Yes, uninstall")
-            } else {
-                tr("Удалить Drover", "Uninstall Drover")
-            },
-            Icon::Stop,
-            ButtonTone::Normal,
-            !busy && (self.snapshot.rule || self.snapshot.installed),
-            p,
-        )
-        .clicked()
-        {
-            if self.confirm_remove {
-                self.command(ui.ctx(), Action::Uninstall(self.remove_engine));
-            } else {
-                self.confirm_remove = true;
-            }
-        }
-        if appearance::action(
-            ui,
-            relative(window, 22., 557., 172., 39.),
-            if self.confirm_remove {
-                tr("Отмена", "Cancel")
-            } else {
-                tr("Назад", "Back")
-            },
-            Icon::Back,
-            ButtonTone::Normal,
-            !busy,
-            p,
-        )
-        .clicked()
-        {
-            self.manage = false;
-            self.confirm_remove = false;
-            self.remove_engine = false;
         }
     }
 }

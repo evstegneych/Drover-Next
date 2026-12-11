@@ -240,6 +240,11 @@ pub enum Icon {
     Back,
     Layers,
     Bolt,
+    Document,
+    Copy,
+    Save,
+    Trash,
+    Globe,
 
     Stop,
     Check,
@@ -265,6 +270,50 @@ pub fn icon(painter: &Painter, center: Pos2, size: f32, kind: Icon, color: Color
         painter.circle_stroke(dot(x, y), radius * unit, stroke);
     };
     match kind {
+        Icon::Document => {
+            line(&[
+                (5., 2.),
+                (15., 2.),
+                (20., 7.),
+                (20., 22.),
+                (5., 22.),
+                (5., 2.),
+            ]);
+            line(&[(14., 2.), (14., 8.), (20., 8.)]);
+            line(&[(8., 12.), (17., 12.)]);
+            line(&[(8., 16.), (15., 16.)]);
+        }
+        Icon::Globe => {
+            circle(12., 12., 10.);
+            line(&[(2., 12.), (22., 12.)]);
+            line(&[
+                (12., 2.),
+                (9., 6.),
+                (8., 12.),
+                (9., 18.),
+                (12., 22.),
+                (15., 18.),
+                (16., 12.),
+                (15., 6.),
+                (12., 2.),
+            ]);
+        }
+        Icon::Save => {
+            line(&[(12., 2.), (12., 16.)]);
+            line(&[(6., 10.), (12., 16.), (18., 10.)]);
+            line(&[(3., 15.), (3., 21.), (21., 21.), (21., 15.)]);
+        }
+        Icon::Copy => {
+            line(&[(8., 8.), (21., 8.), (21., 21.), (8., 21.), (8., 8.)]);
+            line(&[(5., 16.), (3., 16.), (3., 3.), (16., 3.), (16., 5.)]);
+        }
+        Icon::Trash => {
+            line(&[(3., 6.), (21., 6.)]);
+            line(&[(9., 6.), (9., 3.), (15., 3.), (15., 6.)]);
+            line(&[(5., 6.), (6.5, 21.), (17.5, 21.), (19., 6.)]);
+            line(&[(10., 10.), (10., 17.)]);
+            line(&[(14., 10.), (14., 17.)]);
+        }
         Icon::Gear => {
             let mut points = Vec::new();
             for i in 0..32 {
@@ -361,10 +410,15 @@ pub fn icon(painter: &Painter, center: Pos2, size: f32, kind: Icon, color: Color
 
 pub fn logo(painter: &Painter, rect: Rect, _paint: Paint) {
     let context = painter.ctx();
-    let id = egui::Id::new("drover-next-brand-logo");
+    // The software rasterizer samples the nearest texel. Cache one icon at
+    // the actual display size so small corners and the gaps stay smooth.
+    let side = (rect.width() * painter.pixels_per_point())
+        .round()
+        .clamp(16., 256.) as u32;
+    let id = egui::Id::new(("drover-next-brand-logo", side));
     let stored = context.data(|data| data.get_temp::<egui::TextureHandle>(id));
     let texture = stored.unwrap_or_else(|| {
-        let icon = shared_icon();
+        let icon = scaled_icon(side);
         let image = egui::ColorImage::from_rgba_unmultiplied(
             [icon.width as usize, icon.height as usize],
             &icon.rgba,
@@ -381,24 +435,23 @@ pub fn logo(painter: &Painter, rect: Rect, _paint: Paint) {
     );
 }
 
-fn shared_icon() -> &'static egui::IconData {
-    static ICON: std::sync::OnceLock<egui::IconData> = std::sync::OnceLock::new();
-    ICON.get_or_init(|| {
-        let icon =
-            image::load_from_memory(include_bytes!("../../../assets/branding/drover-next.png"))
-                .expect("valid Drover Next logo")
-                .into_rgba8();
-        let image = image::imageops::resize(&icon, 64, 64, image::imageops::FilterType::Lanczos3);
-        egui::IconData {
-            width: image.width(),
-            height: image.height(),
-            rgba: image.into_raw(),
-        }
-    })
+fn scaled_icon(side: u32) -> egui::IconData {
+    static ICON: std::sync::OnceLock<image::RgbaImage> = std::sync::OnceLock::new();
+    let icon = ICON.get_or_init(|| {
+        image::load_from_memory(include_bytes!("../../../assets/branding/drover-next.png"))
+            .expect("valid Drover Next logo")
+            .into_rgba8()
+    });
+    let image = image::imageops::resize(icon, side, side, image::imageops::FilterType::Lanczos3);
+    egui::IconData {
+        width: side,
+        height: side,
+        rgba: image.into_raw(),
+    }
 }
 
 pub fn app_icon() -> egui::IconData {
-    shared_icon().clone()
+    scaled_icon(64)
 }
 
 #[derive(Clone, Copy)]

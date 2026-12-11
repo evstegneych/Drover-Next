@@ -68,7 +68,7 @@ def verify_pe(data):
 def source_files():
     files = [
         ROOT / path for path in [
-            ".gitignore", "Cargo.toml", "Cargo.lock", "README.md", "README.en.md", "LICENSE",
+            ".gitignore", "Cargo.toml", "Cargo.lock", "README.md", "README.ru.md", "LICENSE",
             "SECURITY.md", "THIRD_PARTY_LICENSES.html", "about.toml", "build.rs",
         ]
     ]
@@ -109,7 +109,7 @@ def main():
     source_zip = OUTPUT / f"{stem}-source.zip"
     with zipfile.ZipFile(binary_zip, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.write(exe, exe.name)
-        for name in ("LICENSE", "THIRD_PARTY_LICENSES.html", "README.md", "README.en.md", "SECURITY.md", "docs/RELEASE.md", "docs/RELEASE-AUDIT.md", "docs/EXPERIMENTAL-WFP.md"):
+        for name in ("LICENSE", "THIRD_PARTY_LICENSES.html", "README.md", "README.ru.md", "SECURITY.md", "docs/RELEASE.md", "docs/RELEASE-AUDIT.md", "docs/EXPERIMENTAL-WFP.md"):
             archive.write(ROOT / name, name)
         for path in sorted((ROOT / "assets/screenshots").glob("*.png")):
             archive.write(path, path.relative_to(ROOT).as_posix())
