@@ -581,7 +581,31 @@ fn live_rows(s: &Live, p: Paint) -> [Line; 3] {
     } else {
         details
     };
-    let connection = if !s.discord_open {
+    let connection = if s.unverified {
+        Line::new(
+            tr(
+                "Не удалось проверить подпись",
+                "Could not verify the signature",
+            ),
+            p.amber,
+            tr(
+                "Обнаружен неподтверждённый процесс Discord.",
+                "A Discord process could not be verified.",
+            ),
+        )
+    } else if s.other_install {
+        Line::new(
+            tr(
+                "Запущена другая копия Discord",
+                "Another Discord installation is running",
+            ),
+            p.amber,
+            tr(
+                "Выбери нужный Discord.exe в настройках и обнови правило.",
+                "Choose the correct Discord.exe in Settings and update the rule.",
+            ),
+        )
+    } else if !s.discord_open {
         Line::new(
             tr("Запусти Discord", "Open Discord"),
             p.muted,
@@ -920,6 +944,11 @@ mod screenshots {
         let proxy = panel.form.proxy().unwrap();
         assert!(proxy.credentials.is_none() && proxy.endpoint.ip().is_loopback());
         assert!(panel.snapshot.proxy.as_ref() == Some(&proxy) && panel.feedback.is_none());
+        // Do not publish a custom folder or Windows user name in screenshots.
+        assert_eq!(
+            panel.detection.as_ref().unwrap().root(),
+            Some(drover_next::discord::default_root().unwrap().as_path())
+        );
         // Show the same live test run in both languages.
         let mut diag = DiagnosticWindow::new(proxy.clone());
         for (lang, code) in [(Language::Russian, "ru"), (Language::English, "en")] {
@@ -936,14 +965,14 @@ mod screenshots {
                     ..Default::default()
                 },
             );
-            let clients = std::mem::replace(&mut panel.clients, Ok(Vec::new()));
+            let clients = std::mem::take(&mut panel.detection.as_mut().unwrap().clients);
             panel.updated = Instant::now();
             capture(&format!("main-{code}"), MAIN_SIZE, |ctx| {
                 panel.draw(ctx);
                 true
             });
             panel.snapshot = active;
-            panel.clients = clients;
+            panel.detection.as_mut().unwrap().clients = clients;
             panel.page = crate::Page::Settings;
             panel.theme_override = Some(false);
             capture(&format!("settings-{code}"), MAIN_SIZE, |ctx| {

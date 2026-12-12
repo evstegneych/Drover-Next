@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use drover_next::dashboard::{DiscordClient, import_proxy, proxy_address};
+use drover_next::discord::{self, Detection, Selection};
 use drover_next::engine::{self, ServiceStatus, Snapshot};
 use drover_next::proxy::{Credentials, Protocol, Proxy};
-use drover_next::windows_status::{apps_use_light_theme, running_discord, system_proxy};
+use drover_next::windows_status::{apps_use_light_theme, system_proxy};
 use egui::{
     Align, Color32, Frame, Id, Layout, Pos2, Rect, RichText, Sense, Ui, ViewportCommand, vec2,
 };
@@ -103,7 +104,8 @@ impl Form {
 struct Panel {
     form: Form,
     snapshot: Snapshot,
-    clients: Result<Vec<DiscordClient>>,
+    detection: Result<Detection>,
+    preferred: Option<Selection>,
     updated: Instant,
     job: Option<Receiver<Result<&'static str>>>,
     pending: &'static str,
@@ -124,7 +126,9 @@ struct Panel {
 
 impl Panel {
     fn new() -> Self {
-        let snapshot = discord_root().and_then(|root| Snapshot::load(&root));
+        let preferred = engine::saved_selection().unwrap_or_default();
+        let detection = Detection::scan(preferred.clone());
+        let snapshot = read_snapshot(&detection);
         let feedback = snapshot
             .as_ref()
             .err()
@@ -144,7 +148,8 @@ impl Panel {
             journal: Journal::new(snapshot.status),
             form: proxy.into(),
             snapshot,
-            clients: running_discord(),
+            detection,
+            preferred,
             updated: Instant::now(),
             job: None,
             pending: "",
@@ -166,8 +171,8 @@ impl Panel {
     fn refresh(&mut self) {
         self.updated = Instant::now();
         self.system_light = apps_use_light_theme().unwrap_or(self.system_light);
-        self.clients = running_discord();
-        match discord_root().and_then(|r| Snapshot::load(&r)) {
+        self.detection = Detection::scan(self.preferred.clone());
+        match read_snapshot(&self.detection) {
             Ok(snapshot) => {
                 let clean = self.form.proxy().ok().as_ref() == self.snapshot.proxy.as_ref();
                 if clean
@@ -195,6 +200,15 @@ impl Panel {
         if self.job.is_some() {
             return;
         }
+        let selected = self
+            .detection
+            .as_ref()
+            .ok()
+            .and_then(|v| v.selected.clone());
+        if matches!(action, Action::Save(_, _)) && selected.is_none() {
+            self.navigate(Page::Settings);
+            return;
+        }
         self.journal.push(Event::Started(match &action {
             Action::Save(_, true) => Operation::Enable,
             Action::Save(_, false) => Operation::Save,
@@ -207,7 +221,7 @@ impl Panel {
         self.job = Some(recv);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = send.send(admin::run(action));
+            let _ = send.send(admin::run(action, selected));
             ctx.request_repaint();
         });
     }
@@ -238,6 +252,9 @@ impl Panel {
             self.remove_engine = false;
             self.page = Page::Main;
             self.diagnostics = None;
+        }
+        if result.is_ok() {
+            self.preferred = engine::saved_selection().unwrap_or_default();
         }
         self.refresh();
         self.feedback = Some(match result {
@@ -400,8 +417,33 @@ impl Panel {
         let repair = self.snapshot.repair;
         let width = window.width() - 44.;
         let banner = relative(window, 22., 88., width, 92.);
-        let ok = active && !repair;
+        let found = self.detection.as_ref().ok();
+        let missing = found.and_then(|d| d.root()).is_none();
+        let other = found.is_some_and(|d| d.elsewhere);
+        let multiple = found.is_some_and(|d| d.multiple);
+        let unverified = found.is_some_and(|d| d.unverified);
+        let ok = active && !repair && !missing && !other && !unverified;
         let (state, color, icon) = match self.snapshot.status {
+            _ if unverified => (
+                tr("Проверь Discord", "Check Discord"),
+                p.amber,
+                Icon::Layers,
+            ),
+            _ if multiple => (
+                tr("Выбери Discord", "Choose Discord"),
+                p.amber,
+                Icon::Layers,
+            ),
+            _ if missing => (
+                tr("Discord не найден", "Discord not found"),
+                p.amber,
+                Icon::Layers,
+            ),
+            _ if other => (
+                tr("Другая копия Discord", "Another Discord copy"),
+                p.amber,
+                Icon::Layers,
+            ),
             ServiceStatus::Running { .. } if repair => (
                 tr("Обновление правила", "Rule update available"),
                 p.amber,
@@ -422,7 +464,20 @@ impl Panel {
             ),
             _ => (tr("Прокси выключен", "Proxy disabled"), p.muted, Icon::Stop),
         };
-        let client = match self.clients.as_deref() {
+        let client = match self.detection.as_ref().map(|d| d.clients.as_slice()) {
+            Ok(_) if unverified => tr(
+                "Не удалось проверить подпись",
+                "Could not verify the signature",
+            ),
+            Ok(_) if multiple => tr(
+                "Найдено несколько установок",
+                "Multiple installations found",
+            ),
+            Ok(_) if missing => tr(
+                "Запусти клиент или выбери файл",
+                "Start Discord or select a file",
+            ),
+            Ok(_) if other => tr("Проверь выбранную папку", "Check the selected folder"),
             Ok([]) => tr("Discord закрыт", "Discord is closed"),
             Ok([DiscordClient::Phoenix]) => tr("Discord Phoenix открыт", "Discord Phoenix is open"),
             Ok([_]) => tr("Discord открыт", "Discord is open"),
@@ -677,11 +732,19 @@ impl Panel {
             )
         } else if let Some((s, false)) = &self.feedback {
             (s.as_str(), p.blue)
+        } else if missing || other || unverified {
+            (
+                tr(
+                    "Настройки → Discord → Выбрать. Укажи оригинальный Discord.exe.",
+                    "Settings → Discord → Browse. Choose the official Discord.exe.",
+                ),
+                p.amber,
+            )
         } else if active && repair && !changed {
             (
                 tr(
-                    "Нажми «Обновить», чтобы видеть голосовой трафик Discord.",
-                    "Click Update to see Discord voice traffic.",
+                    "Нажми «Обновить», чтобы применить правило к выбранному Discord.",
+                    "Click Update to apply the rule to the selected Discord installation.",
                 ),
                 p.amber,
             )
@@ -730,9 +793,11 @@ impl Panel {
                 self.snapshot.status,
                 ServiceStatus::Transitioning | ServiceStatus::Unknown
             );
-        let pending = active && (changed || repair || proxy.is_err());
-        let can_save =
-            !active && changed && !matches!(self.snapshot.status, ServiceStatus::Missing);
+        let pending = active && (missing || changed || repair || proxy.is_err());
+        let can_save = !missing
+            && !active
+            && changed
+            && !matches!(self.snapshot.status, ServiceStatus::Missing);
         if pending {
             if appearance::action(
                 ui,
@@ -835,7 +900,9 @@ impl Panel {
         } else if appearance::action(
             ui,
             action,
-            if active {
+            if missing {
+                tr("Выбрать Discord", "Choose Discord")
+            } else if active {
                 if repair {
                     tr("Обновить", "Update")
                 } else {
@@ -844,15 +911,24 @@ impl Panel {
             } else {
                 tr("Включить", "Enable")
             },
-            if active { Icon::Check } else { Icon::Play },
+            if missing {
+                Icon::Layers
+            } else if active {
+                Icon::Check
+            } else {
+                Icon::Play
+            },
             ButtonTone::Primary,
-            ready && proxy.is_ok(),
+            ready && (missing || proxy.is_ok()),
             p,
         )
         .clicked()
-            && let Ok(proxy) = proxy
         {
-            self.command(ui.ctx(), Action::Save(proxy, !active));
+            if missing {
+                self.navigate(Page::Settings);
+            } else if let Ok(proxy) = proxy {
+                self.command(ui.ctx(), Action::Save(proxy, !active));
+            }
         }
     }
 }
@@ -1024,9 +1100,23 @@ fn latency(delay: Duration) -> String {
 }
 
 fn discord_root() -> Result<PathBuf> {
-    Ok(PathBuf::from(std::env::var_os("LOCALAPPDATA").context(tr(
-        "Не найден локальный каталог пользователя",
-        "Could not find the local user directory",
-    ))?)
-    .join("Discord"))
+    // Live measurements always use the applied rule, not an unsaved choice.
+    match engine::saved_selection()? {
+        Some(s) => Ok(s.root),
+        None => discord::default_root(),
+    }
+}
+
+fn read_snapshot(detection: &Result<Detection>) -> Result<Snapshot> {
+    let choice = detection.as_ref().ok().and_then(|d| d.selected.as_ref());
+    let mut snapshot = Snapshot::load(choice.map_or(std::path::Path::new(""), |s| &s.root))?;
+    let pinned = snapshot
+        .route
+        .as_ref()
+        .and_then(|r| r.discord.as_ref())
+        .is_some_and(|s| s.manual);
+    if snapshot.rule && (choice.is_none() || pinned != choice.is_some_and(|s| s.manual)) {
+        snapshot.repair = true;
+    }
+    Ok(snapshot)
 }

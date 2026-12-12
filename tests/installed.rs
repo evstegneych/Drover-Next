@@ -12,16 +12,17 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-fn root() -> PathBuf {
+fn standard_root() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Discord")
 }
 
 #[test]
 #[ignore = "reads the active service counters and Discord's TCP table"]
 fn read_live_status() -> Result<()> {
-    let snapshot = Snapshot::load(&root())?;
+    let root = drover_next::engine::saved_selection()?.map_or_else(standard_root, |s| s.root);
+    let snapshot = Snapshot::load(&root)?;
     let proxy = snapshot.proxy.context("no configured proxy")?;
-    let live = Live::read(&root(), &proxy)?;
+    let live = Live::read(&root, &proxy)?;
     println!(
         "Running: {}. Repair: {}. Discord: {}. TCP to target: {}. Other system proxy: {}. External sockets: {}.",
         live.running,
@@ -52,7 +53,11 @@ fn read_live_status() -> Result<()> {
 #[test]
 #[ignore = "copies this test to a temporary Discord subfolder, tests real routing, removes the copy"]
 fn transparent_forwarding() -> Result<()> {
-    let directory = root();
+    let directory = standard_root();
+    ensure!(
+        drover_next::engine::saved_selection()?.is_none_or(|s| s.root == directory),
+        "Transparent smoke test requires the default installation folder"
+    );
     let snapshot = Snapshot::load(&directory)?;
     ensure!(
         snapshot.running() && !snapshot.repair,
@@ -100,7 +105,11 @@ fn transparent_forwarding() -> Result<()> {
 #[ignore = "old rule smoke test, no service config changes, only for an exclusive ProxiFyre rule"]
 fn legacy_forwarding() -> Result<()> {
     use drover_next::{connections, engine};
-    let directory = root();
+    let directory = standard_root();
+    ensure!(
+        drover_next::engine::saved_selection()?.is_none_or(|s| s.root == directory),
+        "Transparent smoke test requires the default installation folder"
+    );
     let snapshot = Snapshot::load(&directory)?;
     ensure!(
         snapshot.running() && snapshot.route.is_none() && !snapshot.shared,
@@ -155,7 +164,7 @@ fn with_probe(
 #[test]
 #[ignore = "child of transparent_forwarding only"]
 fn routed_client() -> Result<()> {
-    if !std::env::current_exe()?.starts_with(root()) {
+    if !std::env::current_exe()?.starts_with(standard_root()) {
         return Ok(());
     }
     let wait = Duration::from_secs(5);

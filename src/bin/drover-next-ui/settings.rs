@@ -149,11 +149,128 @@ impl Panel {
             ui.ctx().request_repaint();
         }
 
-        let log = relative(w, 22., 304., width, 125.);
+        let client = relative(w, 22., 300., width, 93.);
+        card(ui, client, p);
+        section(
+            ui,
+            relative(client, 18., 9., width - 36., 40.),
+            Icon::Layers,
+            "Discord",
+            p.blue,
+            p,
+        );
+        let selection = self
+            .detection
+            .as_ref()
+            .ok()
+            .and_then(|d| d.selected.as_ref());
+        let manual = selection.is_some_and(|s| s.manual);
+        let text = match selection {
+            Some(s)
+                if super::discord::default_root()
+                    .as_deref()
+                    .is_ok_and(|r| r == s.root) =>
+            {
+                r"%LOCALAPPDATA%\Discord".to_string()
+            }
+            Some(s) => s.root.display().to_string(),
+            None if self.detection.as_ref().is_ok_and(|d| d.multiple) => tr(
+                "Несколько установок. Выбери Discord.exe.",
+                "Multiple installations. Select Discord.exe.",
+            )
+            .into(),
+            None => tr(
+                "Запусти Discord или выбери Discord.exe.",
+                "Open Discord or select Discord.exe.",
+            )
+            .into(),
+        };
+        label(
+            ui,
+            relative(client, 20., 53., width - 40., 28.),
+            &text,
+            13.2,
+            false,
+            if selection.is_some() {
+                p.muted
+            } else {
+                p.amber
+            },
+        )
+        .on_hover_text(&text);
+        if appearance::action(
+            ui,
+            relative(client, width - 253., 11., 101., 36.),
+            tr("Авто", "Auto"),
+            Icon::Bolt,
+            if manual {
+                ButtonTone::Normal
+            } else {
+                ButtonTone::Auto
+            },
+            true,
+            p,
+        )
+        .on_hover_text(tr(
+            "Искать по процессам и настройкам Windows",
+            "Detect from running apps and Windows settings",
+        ))
+        .clicked()
+        {
+            self.preferred = None;
+            self.refresh();
+            self.notice = Some((
+                tr(
+                    "Автопоиск выполнен. Проверь выбор перед включением.",
+                    "Scan complete. Check the selection before enabling.",
+                ),
+                false,
+            ));
+        }
+        if appearance::action(
+            ui,
+            relative(client, width - 143., 11., 125., 36.),
+            tr("Выбрать", "Browse"),
+            Icon::Document,
+            ButtonTone::Normal,
+            true,
+            p,
+        )
+        .on_hover_text(tr(
+            "Указать подписанный Discord.exe",
+            "Choose a signed Discord.exe",
+        ))
+        .clicked()
+        {
+            match select_client() {
+                Ok(Some(choice)) => {
+                    self.preferred = Some(choice);
+                    self.refresh();
+                    self.notice = Some((
+                        tr(
+                            "Вернись на главный экран и примени настройки.",
+                            "Return to the main window and apply the settings.",
+                        ),
+                        false,
+                    ));
+                }
+                Ok(None) => {}
+                Err(_) => {
+                    self.notice = Some((
+                        tr(
+                            "Выбери официальный Discord.exe на локальном диске.",
+                            "Choose the official Discord.exe on a local drive.",
+                        ),
+                        true,
+                    ))
+                }
+            }
+        }
+        let log = relative(w, 22., 405., width, 78.);
         card(ui, log, p);
         section(
             ui,
-            relative(log, 18., 14., width - 36., 40.),
+            relative(log, 18., 5., width - 36., 40.),
             Icon::Document,
             tr("Журнал", "Log"),
             p.green,
@@ -161,29 +278,18 @@ impl Panel {
         );
         label(
             ui,
-            relative(log, 21., 59., width - 42., 22.),
+            relative(log, 21., 45., width - 44., 22.),
             tr(
-                "События и проверки за этот сеанс без личных данных.",
-                "Events and checks from this session without personal details.",
+                "Обезличенные события сеанса. Копирование и экспорт в TXT.",
+                "Anonymous session events. Copy or save as TXT.",
             ),
-            13.7,
-            false,
-            p.muted,
-        );
-        label(
-            ui,
-            relative(log, 21., 82., width - 42., 22.),
-            tr(
-                "Можно просмотреть, скопировать или сохранить в TXT.",
-                "Preview, copy or save the log as a TXT file.",
-            ),
-            13.7,
+            13.,
             false,
             p.muted,
         );
         if appearance::action(
             ui,
-            relative(log, width - 155., 15., 135., 37.),
+            relative(log, width - 143., 9., 125., 35.),
             tr("Открыть", "Open"),
             Icon::Document,
             ButtonTone::Auto,
@@ -194,30 +300,19 @@ impl Panel {
         {
             self.navigate(Page::Log);
         }
-        let remove = relative(w, 22., 445., width, 108.);
+        let remove = relative(w, 22., 495., width, 63.);
         card(ui, remove, p);
         section(
             ui,
-            relative(remove, 18., 13., width - 36., 40.),
+            relative(remove, 18., 11., width - 36., 40.),
             Icon::Trash,
             tr("Удаление", "Uninstall"),
             p.error,
             p,
         );
-        label(
-            ui,
-            relative(remove, 21., 61., width - 42., 25.),
-            tr(
-                "Выбери компоненты для удаления на следующем экране.",
-                "Choose which components to remove on the next screen.",
-            ),
-            13.7,
-            false,
-            p.muted,
-        );
         if appearance::action(
             ui,
-            relative(remove, width - 155., 15., 135., 37.),
+            relative(remove, width - 143., 14., 125., 35.),
             tr("Выбрать", "Options"),
             Icon::Layers,
             ButtonTone::Normal,
@@ -523,6 +618,39 @@ impl Panel {
     }
 }
 
+fn select_client() -> anyhow::Result<Option<super::Selection>> {
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        CommDlgExtendedError, GetOpenFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER,
+        OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_NODEREFERENCELINKS, OFN_PATHMUSTEXIST,
+        OPENFILENAMEW,
+    };
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows_sys::core::w;
+    let mut buffer = vec![0u16; 32768];
+    let mut dialog = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: unsafe { GetActiveWindow() },
+        lpstrFilter: w!("Discord.exe\0Discord.exe\0"),
+        nFilterIndex: 1,
+        lpstrFile: buffer.as_mut_ptr(),
+        nMaxFile: buffer.len() as u32,
+        Flags: OFN_EXPLORER
+            | OFN_NOCHANGEDIR
+            | OFN_NODEREFERENCELINKS
+            | OFN_FILEMUSTEXIST
+            | OFN_PATHMUSTEXIST
+            | OFN_DONTADDTORECENT,
+        ..Default::default()
+    };
+    if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
+        anyhow::ensure!(unsafe { CommDlgExtendedError() } == 0, "File dialog failed");
+        return Ok(None);
+    }
+    let len = buffer.iter().position(|v| *v == 0).unwrap_or(buffer.len());
+    let path = String::from_utf16(&buffer[..len])?;
+    super::discord::manual(std::path::Path::new(&path)).map(Some)
+}
+
 fn section(ui: &mut Ui, row: Rect, icon: Icon, title: &str, color: Color32, p: Paint) {
     let center = row.left_center() + vec2(19., 0.);
     ui.painter().rect_filled(
@@ -609,7 +737,7 @@ mod tests {
         };
         click(&mut panel, 342., 34.);
         assert!(panel.page == Page::Settings);
-        click(&mut panel, 482., 337.);
+        click(&mut panel, 482., 433.);
         assert!(panel.page == Page::Log);
         let output = click(&mut panel, 144., 535.);
         let text = output
@@ -634,7 +762,7 @@ mod tests {
         }
         click(&mut panel, 40., 105.);
         assert!(panel.page == Page::Settings);
-        click(&mut panel, 480., 476.);
+        click(&mut panel, 480., 524.);
         assert!(panel.page == Page::Removal && !panel.confirm_remove && panel.job.is_none());
         click(&mut panel, 84., 526.);
         assert!(panel.page == Page::Settings && panel.job.is_none());

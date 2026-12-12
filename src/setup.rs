@@ -52,11 +52,7 @@ pub fn configure(existing: Option<Value>, root: &Path, proxy: SocketAddr) -> Res
     ))?;
     let path = path.trim_end_matches(['\\', '/']);
     ensure!(
-        root.is_absolute()
-            && root
-                .file_name()
-                .is_some_and(|name| name.eq_ignore_ascii_case("Discord"))
-            && !path.contains(['*', '?']),
+        crate::discord::safe_root(root),
         tr(
             "Укажи абсолютный путь к папке Discord",
             "Provide an absolute path to the Discord folder"
@@ -89,7 +85,7 @@ pub fn configure(existing: Option<Value>, root: &Path, proxy: SocketAddr) -> Res
             "Список прокси ProxiFyre должен быть массивом JSON",
             "ProxiFyre proxies must be a JSON array",
         ))?;
-    let apps = [format!(r"{path}\**")];
+    let apps = crate::discord::patterns(path);
     proxies.retain(|rule| rule["id"].as_str() != Some(RULE_ID));
     proxies.insert(
         0,

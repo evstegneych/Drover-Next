@@ -7,7 +7,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::ptr::null_mut;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use drover_next::engine;
 use windows_sys::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -46,11 +46,8 @@ fn main() {
 }
 
 fn entry() -> Result<bool> {
-    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").context(tr(
-        "Не найден локальный каталог пользователя",
-        "Could not find the local user directory",
-    ))?)
-    .join("Discord");
+    let detected = drover_next::discord::Detection::scan(engine::saved_selection()?)?;
+    let root = detected.require()?.root.clone();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if unsafe { IsUserAnAdmin() } == 0 {
         ensure!(

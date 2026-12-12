@@ -4,18 +4,10 @@ use std::path::Path;
 
 #[test]
 fn fresh_configuration_targets_only_discord_legacy_and_phoenix() {
-    let result = configure(
-        None,
-        Path::new(r"C:\Users\Tester\AppData\Local\Discord"),
-        "127.0.0.1:10808".parse().unwrap(),
-    )
-    .unwrap();
+    let root = drover_next::discord::default_root().unwrap();
+    let result = configure(None, &root, "127.0.0.1:10808".parse().unwrap()).unwrap();
     let rule = &result["proxies"][0];
-    let names = rule["appNames"].as_array().unwrap();
-    assert_eq!(
-        names,
-        &vec![json!(r"C:\Users\Tester\AppData\Local\Discord\**")]
-    );
+    assert_eq!(rule["appNames"], json!([format!(r"{}\**", root.display())]));
     assert_eq!(result["bypassLan"], false);
     assert_eq!(rule["supportedAddressFamilies"], json!(["IPv4", "IPv6"]));
     assert_eq!(rule["socks5ProxyEndpoint"], "127.0.0.1:10808");

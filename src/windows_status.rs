@@ -2,7 +2,7 @@ use crate::locale::tr;
 use std::io;
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::path::Path;
+use std::path::PathBuf;
 use std::ptr::null_mut;
 
 use anyhow::{Context, Result};
@@ -20,8 +20,6 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::core::w;
 
-use crate::dashboard::{DiscordClient, discord_client};
-
 const INTERNET_SETTINGS: *const u16 =
     w!(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
 const PERSONALIZE: *const u16 = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -37,19 +35,23 @@ pub fn system_proxy() -> Result<Option<String>> {
     if registry_dword(INTERNET_SETTINGS, w!("ProxyEnable"))?.unwrap_or(0) == 0 {
         return Ok(None);
     }
-    registry_text(w!("ProxyServer"))
+    registry_text(HKEY_CURRENT_USER, INTERNET_SETTINGS, w!("ProxyServer"))
 }
 
 pub fn uses_pac() -> Result<bool> {
-    Ok(registry_text(w!("AutoConfigURL"))?.is_some())
+    Ok(registry_text(HKEY_CURRENT_USER, INTERNET_SETTINGS, w!("AutoConfigURL"))?.is_some())
 }
 
-fn registry_text(key: *const u16) -> Result<Option<String>> {
+pub(crate) fn registry_text(
+    hive: windows_sys::Win32::System::Registry::HKEY,
+    sub: *const u16,
+    key: *const u16,
+) -> Result<Option<String>> {
     let mut size = 0;
     let code = unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
-            INTERNET_SETTINGS,
+            hive,
+            sub,
             key,
             RRF_RT_REG_SZ,
             null_mut(),
@@ -67,8 +69,8 @@ fn registry_text(key: *const u16) -> Result<Option<String>> {
     let mut value = vec![0u16; (size as usize).div_ceil(2)];
     registry_result(unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
-            INTERNET_SETTINGS,
+            hive,
+            sub,
             key,
             RRF_RT_REG_SZ,
             null_mut(),
@@ -111,15 +113,12 @@ fn registry_result(code: u32) -> Result<()> {
     Ok(())
 }
 
-pub fn running_discord() -> Result<Vec<DiscordClient>> {
-    Ok(discord_processes()?.0)
-}
-
-pub fn discord_processes() -> Result<(Vec<DiscordClient>, Vec<u32>)> {
-    let root = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .context(tr("Не найден каталог Discord", "Discord folder not found"))?
-        .join("Discord");
+pub(crate) fn process_images() -> Result<Vec<(u32, PathBuf)>> {
+    use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    let mut session = 0;
+    if unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } == 0 {
+        return Err(io::Error::last_os_error().into());
+    }
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
         return Err(io::Error::last_os_error()).context(tr(
@@ -133,18 +132,17 @@ pub fn discord_processes() -> Result<(Vec<DiscordClient>, Vec<u32>)> {
         ..Default::default()
     };
     let mut next = unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) };
-    let mut clients = Vec::new();
-    let mut pids = Vec::new();
+    let mut images = Vec::new();
     while next != 0 {
         let name = wide_string(&entry.szExeFile);
+        let mut other = 0;
         if (name.eq_ignore_ascii_case("Discord.exe")
             || name.eq_ignore_ascii_case("discord_media.exe"))
-            && let Some(client) = process_client(entry.th32ProcessID, &root)
+            && unsafe { ProcessIdToSessionId(entry.th32ProcessID, &mut other) } != 0
+            && other == session
+            && let Some(path) = process_image(entry.th32ProcessID)
         {
-            pids.push(entry.th32ProcessID);
-            if !clients.contains(&client) {
-                clients.push(client);
-            }
+            images.push((entry.th32ProcessID, path));
         }
         next = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
     }
@@ -155,13 +153,10 @@ pub fn discord_processes() -> Result<(Vec<DiscordClient>, Vec<u32>)> {
             "Could not finish reading the Windows process list",
         ));
     }
-    if clients.len() > 1 {
-        clients.retain(|client| *client != DiscordClient::Unknown);
-    }
-    Ok((clients, pids))
+    Ok(images)
 }
 
-fn process_client(pid: u32, root: &Path) -> Option<DiscordClient> {
+fn process_image(pid: u32) -> Option<PathBuf> {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process.is_null() {
         return None;
@@ -175,14 +170,9 @@ fn process_client(pid: u32, root: &Path) -> Option<DiscordClient> {
     if ok == 0 {
         return None;
     }
-    let path = String::from_utf16_lossy(&path[..length as usize]);
-    if !path
-        .to_lowercase()
-        .starts_with(&format!(r"{}\", root.display()).to_lowercase())
-    {
-        return None;
-    }
-    discord_client(Path::new(&path))
+    Some(PathBuf::from(
+        String::from_utf16(&path[..length as usize]).ok()?,
+    ))
 }
 
 fn wide_string(value: &[u16]) -> String {

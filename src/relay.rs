@@ -31,6 +31,8 @@ pub struct Route {
     pub port: u16,
     token: [u8; 32],
     pub version: String,
+    #[serde(default)]
+    pub discord: Option<crate::discord::Selection>,
 }
 
 impl Route {
@@ -47,6 +49,7 @@ impl Route {
             port,
             token,
             version: env!("CARGO_PKG_VERSION").into(),
+            discord: None,
         };
         route.validate()?;
         Ok(route)

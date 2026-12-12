@@ -9,7 +9,7 @@ use crate::dashboard::proxy_candidates;
 use crate::engine::Snapshot;
 use crate::proxy::{Protocol, Proxy};
 use crate::traffic::Traffic;
-use crate::windows_status::{discord_processes, system_proxy, uses_pac};
+use crate::windows_status::{system_proxy, uses_pac};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SystemProxy {
@@ -49,6 +49,8 @@ impl SystemProxy {
 #[derive(Default)]
 pub struct Live {
     pub discord_open: bool,
+    pub other_install: bool,
+    pub unverified: bool,
     pub system: SystemProxy,
     pub saved: Option<SocketAddr>,
     pub protocol: Protocol,
@@ -78,7 +80,11 @@ impl Live {
             .flat_map(|s| proxy_candidates(&s))
             .filter_map(|c| c.address())
             .collect::<Vec<_>>();
-        let (_, pids) = discord_processes()?;
+        let detected = crate::discord::Detection::scan(Some(crate::discord::Selection {
+            root: root.to_path_buf(),
+            manual: true,
+        }))?;
+        let pids = detected.pids;
         let sockets = connections::observe(&pids, target, &others)?;
         let traffic = if snapshot.running() && !snapshot.repair {
             snapshot
@@ -90,6 +96,8 @@ impl Live {
         };
         Ok(Self {
             discord_open: !pids.is_empty(),
+            other_install: detected.elsewhere,
+            unverified: detected.unverified,
             system,
             saved,
             protocol: snapshot

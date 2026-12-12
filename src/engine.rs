@@ -153,6 +153,10 @@ impl Snapshot {
     }
 }
 
+pub fn saved_selection() -> Result<Option<crate::discord::Selection>> {
+    Ok(worker::read_panel()?.and_then(|route| route.discord))
+}
+
 pub fn enable(root: &Path, proxy: SocketAddr) -> Result<()> {
     configure_route(
         root,
@@ -161,15 +165,18 @@ pub fn enable(root: &Path, proxy: SocketAddr) -> Result<()> {
     )
 }
 
-pub fn configure_route(root: &Path, route: Route, enable: bool) -> Result<()> {
+pub fn configure_route(root: &Path, mut route: Route, enable: bool) -> Result<()> {
     let _operation = Operation::acquire()?;
+    crate::discord::validate(root)?;
+    let selection = route
+        .discord
+        .get_or_insert_with(|| crate::discord::Selection {
+            root: root.to_owned(),
+            manual: false,
+        });
     ensure!(
-        root.is_dir(),
-        tr_format!(
-            "Discord не найден в {}",
-            "Discord was not found in {}",
-            root.display()
-        )
+        selection.root == root,
+        tr("Путь Discord изменился", "Discord path changed")
     );
     route.validate()?;
     configure(None, root, route.address())?;

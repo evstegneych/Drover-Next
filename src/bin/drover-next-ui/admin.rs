@@ -33,9 +33,18 @@ impl Action {
     }
 }
 
-pub fn run(action: Action) -> Result<&'static str> {
+pub fn run(
+    action: Action,
+    selection: Option<drover_next::discord::Selection>,
+) -> Result<&'static str> {
     let request = match &action {
-        Action::Save(proxy, _) => Some(engine::Request::stage(proxy.clone())?),
+        Action::Save(proxy, _) => Some(engine::Request::stage(
+            proxy.clone(),
+            selection.context(tr(
+                "Выбери Discord.exe в настройках",
+                "Select Discord.exe in Settings",
+            ))?,
+        )?),
         _ => None,
     };
     let (args, message) = match action {
@@ -137,7 +146,16 @@ pub fn elevated_entry(args: &[OsString]) -> Result<()> {
                 id.to_str()
                     .context(tr("Неверный код настроек", "Invalid settings ID"))?,
             )?;
-            engine::configure_route(&super::discord_root()?, route, op == "enable")
+            let root = route
+                .discord
+                .as_ref()
+                .context(tr(
+                    "Не выбран клиент Discord",
+                    "Discord client not selected",
+                ))?
+                .root
+                .clone();
+            engine::configure_route(&root, route, op == "enable")
         }
         _ => bail!(tr("Неизвестная команда службы", "Unknown service command")),
     }

@@ -16,7 +16,7 @@ Route Discord Classic and Phoenix through your proxy on Windows.
 
 You're ready to open Discord. If it's already running, quit it from the icon next to the clock and reopen it. You can close the Drover window.
 
-> In [version 0.2.1](https://github.com/evstegneych/Drover-Next/releases/tag/v0.2.1), the **Auto** button is called **Use Windows**. The updated interface and log are currently available in source builds.
+> In [version 0.2.1](https://github.com/evstegneych/Drover-Next/releases/tag/v0.2.1), the **Auto** button is called **Use Windows**. The new interface, log and custom install detection are available in source builds.
 
 <p align="center">
   <img src="assets/screenshots/main-en.png" width="510" alt="Drover Next main window with the Auto button">
@@ -32,6 +32,12 @@ Bring your own proxy. Drover leaves other apps’ proxy settings unchanged.
 - **To test the address before enabling it**, open **Diagnostics**. If the proxy is already on, click **Apply** to save changes. This may interrupt calls.
 
 First-time setup needs internet access. Drover verifies the [ProxiFyre](https://github.com/wiresock/proxifyre) installer’s SHA-256 checksum and installs the services and network driver. Windows may require a restart.
+
+### Discord on another drive
+
+Drover checks the running client, the saved location, Windows registration and the default folder. It verifies the local Discord executable before applying the rule. If more than one installation is found, open **Settings → Discord → Browse**, select the official `Discord.exe`, then click **Enable** or **Update**. The **Auto** button in this section restores automatic detection. The main window’s **Auto** button fills in the proxy settings.
+
+Updates within the same installation folder are covered. If you move Discord, reopen Drover and update the rule. One installation is selected at a time. Network shares and folders reached through junctions or symbolic links are unsupported.
 
 ## Diagnostics and logs
 

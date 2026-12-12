@@ -16,6 +16,8 @@ pub mod proxy;
 #[cfg(windows)]
 pub mod connections;
 #[cfg(windows)]
+pub mod discord;
+#[cfg(windows)]
 pub mod observation;
 #[cfg(windows)]
 pub mod relay;

@@ -146,8 +146,9 @@ pub struct Request {
     pub id: String,
 }
 impl Request {
-    pub fn stage(proxy: Proxy) -> Result<Self> {
-        let route = Route::new(proxy, choose_port()?)?;
+    pub fn stage(proxy: Proxy, selection: crate::discord::Selection) -> Result<Self> {
+        let mut route = Route::new(proxy, choose_port()?)?;
+        route.discord = Some(selection);
         let bytes = seal(&route, false)?;
         let id = format!("{:x}", Sha256::digest(&bytes));
         let path = request_path(&id)?;
@@ -207,9 +208,22 @@ mod tests {
             user: "test".into(),
             password: "non-production-password".into(),
         });
-        let request = Request::stage(proxy.clone()).unwrap();
+        let request = Request::stage(
+            proxy.clone(),
+            crate::discord::Selection {
+                root: PathBuf::from(r"D:\Apps\Мой Discord"),
+                manual: true,
+            },
+        )
+        .unwrap();
         let route = Request::read(&request.id).unwrap();
         assert!(route.proxy == proxy);
+        assert!(
+            route
+                .discord
+                .as_ref()
+                .is_some_and(|s| s.manual && s.root == std::path::Path::new(r"D:\Apps\Мой Discord"))
+        );
         for machine in [false, true] {
             let mut data = seal(&route, machine).unwrap();
             assert!(!data.windows(14).any(|w| w == b"non-production"));
