@@ -4,7 +4,7 @@
 
 Route Discord Classic and Phoenix through your proxy on Windows.
 
-**[Download EXE for Windows x64](https://github.com/evstegneych/Drover-Next/releases/download/v0.2.1/Drover-Next-v0.2.1-windows-x64.exe)** · [All releases](https://github.com/evstegneych/Drover-Next/releases)
+**[Download EXE for Windows x64](https://github.com/evstegneych/Drover-Next/releases/download/v0.3.0/Drover-Next-v0.3.0-windows-x64.exe)** · [All releases](https://github.com/evstegneych/Drover-Next/releases)
 
 ## Quick start
 
@@ -15,8 +15,6 @@ Route Discord Classic and Phoenix through your proxy on Windows.
 3. Click **Enable** and approve the Windows prompt.
 
 You're ready to open Discord. If it's already running, quit it from the icon next to the clock and reopen it. You can close the Drover window.
-
-> In [version 0.2.1](https://github.com/evstegneych/Drover-Next/releases/tag/v0.2.1), the **Auto** button is called **Use Windows**. The new interface, log and custom install detection are available in source builds.
 
 <p align="center">
   <img src="assets/screenshots/main-en.png" width="510" alt="Drover Next main window with the Auto button">

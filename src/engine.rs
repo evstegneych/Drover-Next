@@ -133,7 +133,8 @@ impl Snapshot {
             .or_else(|| address.map(Proxy::socks));
         let repair = rule
             && (route.as_ref().is_none_or(|r| {
-                (r.version != "0.2.0" && r.version != env!("CARGO_PKG_VERSION"))
+                (!matches!(r.version.as_str(), "0.2.0" | "0.2.1")
+                    && r.version != env!("CARGO_PKG_VERSION"))
                     || !exclusive_endpoint(&config, r.address())
             }) || crate::setup::needs_update(&config, root)
                 || (matches!(status, ServiceStatus::Running { .. }) && !relay_running));

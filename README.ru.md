@@ -4,7 +4,7 @@
 
 Прокси для Discord Classic и Phoenix на Windows.
 
-**[Скачать EXE для Windows x64](https://github.com/evstegneych/Drover-Next/releases/download/v0.2.1/Drover-Next-v0.2.1-windows-x64.exe)** · [Все релизы](https://github.com/evstegneych/Drover-Next/releases)
+**[Скачать EXE для Windows x64](https://github.com/evstegneych/Drover-Next/releases/download/v0.3.0/Drover-Next-v0.3.0-windows-x64.exe)** · [Все релизы](https://github.com/evstegneych/Drover-Next/releases)
 
 ## Быстрый старт
 
@@ -15,8 +15,6 @@
 3. Нажмите **Включить** и подтвердите запрос Windows.
 
 Готово! Запустите Discord. Если он уже открыт, полностью выйдите из него через значок рядом с часами и откройте снова. Окно Drover можно закрыть.
-
-> В [релизе 0.2.1](https://github.com/evstegneych/Drover-Next/releases/tag/v0.2.1) кнопка **Авто** называется **Из Windows**. Новый интерфейс, журнал и поиск нестандартных установок пока доступны при сборке из исходников.
 
 <p align="center">
   <img src="assets/screenshots/main-ru.png" width="510" alt="Главное окно Drover Next с кнопкой Авто">
